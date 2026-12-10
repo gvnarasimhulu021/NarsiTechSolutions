@@ -94,15 +94,17 @@ Frontend runs at: `http://localhost:5173`
 
 | Variable | Default | Description |
 |---|---|---|
-| `DB_URL` | `jdbc:postgresql://localhost:5432/narsitech_ats` | PostgreSQL JDBC URL |
+| `DB_URL` | `jdbc:postgresql://localhost:5432/narsitech_ats` | PostgreSQL JDBC URL (Neon connection string in prod) |
 | `DB_USER` | `postgres` | DB username |
 | `DB_PASS` | `postgres` | DB password |
 | `JWT_SECRET` | (dev default) | JWT signing secret (set a long random value in prod) |
 | `JWT_EXPIRATION_MS` | `86400000` | Token expiry (ms) |
-| `MAIL_HOST` | `smtp.gmail.com` | SMTP host |
-| `MAIL_PORT` | `587` | SMTP port |
-| `MAIL_USERNAME` | `venkatanarasimhulu021@gmail.com` | Sender email |
-| `MAIL_PASSWORD` | (empty) | SMTP/app password |
+| `MAIL_HOST` | `smtp.gmail.com` | SMTP host (local fallback) |
+| `MAIL_PORT` | `587` | SMTP port (local fallback) |
+| `MAIL_USERNAME` | `venkatanarasimhulu021@gmail.com` | SMTP username fallback |
+| `MAIL_PASSWORD` | (empty) | SMTP/app password (local fallback) |
+| `MAIL_FROM` | `venkatanarasimhulu021@gmail.com` | Sender/from email address |
+| `BREVO_API_KEY` | (empty) | Brevo HTTPS API key (recommended for Render production) |
 | `GEMINI_API_KEY` | (empty) | Gemini API key (optional; fallback scorer used if absent) |
 | `GEMINI_MODEL` | `gemini-1.5-flash` | Gemini model |
 | `ADMIN_SECRET_CODE` | `NARSITECH2026` | Company admin signup code |
@@ -129,6 +131,9 @@ On backend startup, if no admin exists, a default admin is created:
 (You can override via `SEED_ADMIN_*` env vars.)
 
 ## Main API Endpoints
+
+### Health
+- `GET /api/health` — public health check (`{"status":"UP","service":"NarsiTech ATS API"}`)
 
 ### Auth
 - `POST /api/auth/register` — register candidate/admin (admin requires company code)
@@ -161,12 +166,14 @@ On backend startup, if no admin exists, a default admin is created:
 
 ## Deployment
 
-### Backend (Render)
-- Build command: `./mvnw -DskipTests package` (or `mvn -DskipTests package`)
-- Start command: `java -jar target/narsitech-ats-backend-0.0.1-SNAPSHOT.jar`
-- Set env vars (`DB_URL`, `DB_USER`, `DB_PASS`, `JWT_SECRET`, `MAIL_*`, `GEMINI_API_KEY`, `FRONTEND_URL`, `ADMIN_SECRET_CODE`, etc.)
-- Use a Neon/Supabase PostgreSQL connection string for `DB_URL`
-- Set `FRONTEND_URL` to your deployed frontend URL (e.g. Vercel domain)
+### Backend (Render + Docker)
+- Service type: **Web Service** (Docker)
+- Dockerfile: `narsitech-ats-backend/Dockerfile` (multi-stage Maven build + JRE runtime)
+- Render uses `PORT` automatically; container runs with `-Xmx380m -Xms256m` for the 512MB free tier
+- Set env vars (`DB_URL`, `DB_USER`, `DB_PASS`, `JWT_SECRET`, `BREVO_API_KEY`, `MAIL_FROM`, `GEMINI_API_KEY`, `FRONTEND_URL`, `ADMIN_SECRET_CODE`, etc.)
+- Use a Neon PostgreSQL JDBC connection string for `DB_URL` (e.g. `jdbc:postgresql://<host>/<db>?sslmode=require`)
+- Set `FRONTEND_URL` to your deployed Vercel URL (comma-separated if you want localhost + prod both allowed)
+- Health check path: `/api/health`
 
 ### Frontend (Vercel)
 - Framework preset: **Vite**
@@ -176,8 +183,9 @@ On backend startup, if no admin exists, a default admin is created:
 - SPA rewrites are configured in `narsitech-ats-frontend/vercel.json`
 
 ## Notes / Troubleshooting
-- For Gmail SMTP, use a **Gmail App Password** (not your normal password).
-- If `MAIL_PASSWORD` is not configured, shortlist status update can still succeed but email sending may fail (backend returns a clear message).
+- For local SMTP fallback, use a **Gmail App Password** (not your normal password).
+- On Render free tier, outbound SMTP ports can be blocked. Set `BREVO_API_KEY` (and `MAIL_FROM`) so shortlist/invitation emails are sent via Brevo HTTPS API.
+- If email sending fails, the shortlist/status update still succeeds and the API returns a clear message.
 - Resumes are stored in PostgreSQL (`BYTEA`) in the `applications` table.
-- CORS is configured for localhost and deployed frontend origins (including `*.vercel.app` patterns).
+- CORS supports comma-separated `FRONTEND_URL` values (localhost + live Vercel) and allows `*.vercel.app`.
 - If Maven is missing locally, install Maven or run the backend from an IDE with Maven support.

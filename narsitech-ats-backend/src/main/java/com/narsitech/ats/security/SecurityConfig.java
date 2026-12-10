@@ -41,6 +41,7 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/jobs", "/api/jobs/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/candidate/**").hasRole("CANDIDATE")
@@ -55,7 +56,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
         List<String> patterns = new ArrayList<>();
-        // Support comma-separated FRONTEND_URL values and always allow localhost dev
+        // Support comma-separated FRONTEND_URL values (localhost + deployed Vercel URL) and always allow localhost dev
         for (String part : frontendUrl.split(",")) {
             String trimmed = part.trim();
             if (!trimmed.isEmpty()) patterns.add(trimmed);

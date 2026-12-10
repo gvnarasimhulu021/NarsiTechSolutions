@@ -151,13 +151,12 @@ public class ApplicationService {
 
         String body = (req.getMessage() == null || req.getMessage().isBlank()) ? defaultBody : req.getMessage().trim();
 
-        try {
-            emailService.sendShortlistEmail(app.getUser().getEmail(), subject, body);
+        boolean emailSent = emailService.sendShortlistEmail(app.getUser().getEmail(), subject, body);
+        if (emailSent) {
             return new ApplicationDtos.MessageResponse("Candidate shortlisted and email sent to " + app.getUser().getEmail() + ".");
-        } catch (RuntimeException e) {
-            // Status is already updated; report email issue clearly.
-            return new ApplicationDtos.MessageResponse("Candidate shortlisted, but email could not be sent: " + e.getMessage());
         }
+        // Status is already updated; report email issue clearly without failing the request.
+        return new ApplicationDtos.MessageResponse("Candidate shortlisted, but invitation email could not be sent. Please check mail/Brevo configuration.");
     }
 
     @Transactional
