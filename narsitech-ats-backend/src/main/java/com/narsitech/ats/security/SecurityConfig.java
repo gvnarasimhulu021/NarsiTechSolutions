@@ -28,7 +28,7 @@ public class SecurityConfig {
     private final String frontendUrl;
 
     public SecurityConfig(JwtAuthFilter jwtAuthFilter,
-                          @Value("${app.frontend-url}") String frontendUrl) {
+                          @Value("${app.frontend.url:${FRONTEND_URL:https://narsi-tech-solutions.vercel.app}}") String frontendUrl) {
         this.jwtAuthFilter = jwtAuthFilter;
         this.frontendUrl = frontendUrl;
     }

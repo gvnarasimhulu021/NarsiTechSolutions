@@ -18,9 +18,9 @@ public class DataSeeder {
     @Bean
     CommandLineRunner seedAdmin(UserRepository userRepository,
                                 PasswordEncoder passwordEncoder,
-                                @Value("${app.seed-admin.email}") String email,
-                                @Value("${app.seed-admin.password}") String password,
-                                @Value("${app.seed-admin.full-name}") String fullName) {
+                                @Value("${app.seed-admin.email:admin@narsitech.com}") String email,
+                                @Value("${app.seed-admin.password:admin123}") String password,
+                                @Value("${app.seed-admin.full-name:NarsiTech Admin}") String fullName) {
         return args -> {
             if (!userRepository.existsByRole(Role.ADMIN)) {
                 User admin = User.builder()
