@@ -1,4 +1,4 @@
-﻿package com.narsitech.ats.service;
+package com.narsitech.ats.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
