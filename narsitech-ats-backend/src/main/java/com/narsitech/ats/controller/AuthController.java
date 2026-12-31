@@ -4,9 +4,12 @@ import com.narsitech.ats.dto.AuthDtos;
 import com.narsitech.ats.service.AuthService;
 import com.narsitech.ats.service.OtpService;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -14,6 +17,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
     private final AuthService authService;
     private final OtpService otpService;
@@ -71,18 +76,36 @@ public class AuthController {
     }
 
     @DeleteMapping("/me")
-    public ResponseEntity<?> deleteMe() {
-        // Always resolve the user from the JWT-authenticated SecurityContext.
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()
-                || "anonymousUser".equals(authentication.getPrincipal())) {
+    public ResponseEntity<?> deleteMyAccount() {
+        // Always derive the current user from SecurityContextHolder (JWT auth).
+        String email = resolveCurrentUserEmail();
+        if (email == null || email.isBlank() || "anonymousUser".equals(email)) {
             return ResponseEntity.status(401).body(Map.of("message", "Authentication required."));
         }
         try {
-            authService.deleteAccount(authentication.getName());
+            authService.deleteMyAccount(email);
             return ResponseEntity.ok(Map.of("message", "Account deleted successfully"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (Exception e) {
+            log.error("Failed to delete account for {}", email, e);
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() == null ? "Could not delete account." : e.getMessage()));
         }
+    }
+
+    private String resolveCurrentUserEmail() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return null;
+        }
+        Object principal = authentication.getPrincipal();
+        if (principal instanceof UserDetails) {
+            return ((UserDetails) principal).getUsername();
+        }
+        if (principal instanceof String) {
+            return (String) principal;
+        }
+        return authentication.getName(); // safe fallback for other principal types
     }
 }

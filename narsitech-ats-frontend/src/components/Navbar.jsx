@@ -43,7 +43,7 @@ export default function Navbar() {
         let message = 'Could not delete your account. Please try again.';
         try {
           const data = await res.json();
-          if (data?.message) message = data.message;
+          message = data?.message || data?.error || message;
         } catch {
           // ignore non-JSON error responses
         }
@@ -54,7 +54,8 @@ export default function Navbar() {
       setOpen(false);
       navigate('/login');
     } catch (err) {
-      setDeleteError(err?.message || 'Could not delete your account. Please try again.');
+      const backendMessage = err?.response?.data?.message || err?.response?.data?.error;
+      setDeleteError(backendMessage || err?.message || 'Could not delete your account. Please try again.');
     } finally {
       setDeleting(false);
     }

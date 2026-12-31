@@ -3,10 +3,10 @@ package com.narsitech.ats.service;
 import com.narsitech.ats.dto.AuthDtos;
 import com.narsitech.ats.entity.Role;
 import com.narsitech.ats.entity.User;
-import com.narsitech.ats.repository.ApplicationRepository;
-import com.narsitech.ats.repository.EmailOtpRepository;
 import com.narsitech.ats.repository.UserRepository;
 import com.narsitech.ats.security.JwtService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,23 +16,20 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
     private final UserRepository userRepository;
-    private final ApplicationRepository applicationRepository;
-    private final EmailOtpRepository emailOtpRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final OtpService otpService;
     private final String adminSecretCode;
 
+    @PersistenceContext
+    private EntityManager entityManager;
+
     public AuthService(UserRepository userRepository,
-                       ApplicationRepository applicationRepository,
-                       EmailOtpRepository emailOtpRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        OtpService otpService,
                        @Value("${app.admin-secret-code:NARSITECH2026}") String adminSecretCode) {
         this.userRepository = userRepository;
-        this.applicationRepository = applicationRepository;
-        this.emailOtpRepository = emailOtpRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.otpService = otpService;
@@ -83,14 +80,46 @@ public class AuthService {
         return new AuthDtos.AuthResponse(token, user.getRole().name(), user.getFullName(), user.getEmail());
     }
 
-    /** Deletes the authenticated user's dependent rows (applications + resumes, OTPs) before the user. */
+    /**
+     * Deletes all records referencing the user in dependency order (stored resume blobs,
+     * applications, email OTPs) and flushes each step before deleting the User row so
+     * PostgreSQL never hits a foreign-key constraint error.
+     */
     @Transactional
-    public void deleteAccount(String email) {
+    public void deleteMyAccount(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("User not found."));
-        // Applications own the uploaded resume bytes (BYTEA), so removing them removes stored resumes too.
-        applicationRepository.deleteAll(applicationRepository.findByUserId(user.getId()));
-        emailOtpRepository.deleteByEmail(user.getEmail());
-        userRepository.delete(user);
+        Long userId = user.getId();
+        String userEmail = user.getEmail();
+
+        // 1. Clear stored resume files/blobs on applications and the user profile.
+        entityManager.createQuery(
+                        "UPDATE Application a SET a.resumeBytes = NULL, a.resumeFilename = NULL WHERE a.user.id = :userId")
+                .setParameter("userId", userId)
+                .executeUpdate();
+        entityManager.createQuery("UPDATE User u SET u.resumeUrl = NULL WHERE u.id = :userId")
+                .setParameter("userId", userId)
+                .executeUpdate();
+        entityManager.flush();
+
+        // 2. Delete all job applications for this user (carries resume_bytes BYTEA).
+        entityManager.createQuery("DELETE FROM Application a WHERE a.user.id = :userId")
+                .setParameter("userId", userId)
+                .executeUpdate();
+        entityManager.flush();
+
+        // 3. Delete all email OTP rows for this user's email.
+        entityManager.createQuery("DELETE FROM EmailOtp e WHERE e.email = :email")
+                .setParameter("email", userEmail)
+                .executeUpdate();
+        entityManager.flush();
+
+        // 4. Finally delete the user row itself.
+        entityManager.clear();
+        User managed = entityManager.find(User.class, userId);
+        if (managed != null) {
+            entityManager.remove(managed);
+            entityManager.flush();
+        }
     }
 }
