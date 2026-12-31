@@ -31,6 +31,10 @@ public class EmailOtp {
     @Column(nullable = false)
     private Boolean used = false;
 
+    @Column(name = "failed_attempts")
+    @Builder.Default
+    private Integer failedAttempts = 0;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 

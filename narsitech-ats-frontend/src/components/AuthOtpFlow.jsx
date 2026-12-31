@@ -10,6 +10,7 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
   const [values, setValues] = useState({ ...initialValues });
   const [roleTab, setRoleTab] = useState(initialValues.role === 'ADMIN' ? 'ADMIN' : 'CANDIDATE');
   const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState('');
   const [sendingOtp, setSendingOtp] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [otp, setOtp] = useState('');
@@ -59,6 +60,7 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
 
   const handleSendOtp = async (e) => {
     e.preventDefault();
+    setFormError('');
     const v = validate(values) || {};
     setErrors(v);
     if (Object.keys(v).length > 0) return;
@@ -72,6 +74,7 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
       showToast('success', 'Verification code sent. Check your email.');
     } catch (err) {
       const message = getErrorMessage(err, 'Failed to send the verification code. Please try again.');
+      setFormError(message);
       showToast('error', message);
     } finally {
       setSendingOtp(false);
@@ -88,7 +91,9 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
       setCooldown(COOLDOWN_SECONDS);
       showToast('success', 'A new verification code has been sent.');
     } catch (err) {
-      showToast('error', getErrorMessage(err, 'Failed to resend the code. Please try again.'));
+      const message = getErrorMessage(err, 'Failed to resend the code. Please try again.');
+      setOtpError(message);
+      showToast('error', message);
     } finally {
       setResending(false);
     }
@@ -98,6 +103,7 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
     setStep('details');
     setOtp('');
     setOtpError('');
+    setFormError('');
     setCooldown(0);
   };
 
@@ -173,6 +179,10 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
       </div>
 
       <form onSubmit={handleSendOtp} className="space-y-5">
+        {formError && (
+          <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-4 py-3 rounded-xl">{formError}</div>
+        )}
+
         <div>
           <label className="label" htmlFor="auth-email">Email</label>
           <input id="auth-email" name="email" type="email" required value={values.email || ''} onChange={handleChange} className="input-field" placeholder="you@example.com" />

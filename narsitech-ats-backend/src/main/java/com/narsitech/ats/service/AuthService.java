@@ -3,27 +3,36 @@ package com.narsitech.ats.service;
 import com.narsitech.ats.dto.AuthDtos;
 import com.narsitech.ats.entity.Role;
 import com.narsitech.ats.entity.User;
+import com.narsitech.ats.repository.ApplicationRepository;
+import com.narsitech.ats.repository.EmailOtpRepository;
 import com.narsitech.ats.repository.UserRepository;
 import com.narsitech.ats.security.JwtService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthService {
 
     private final UserRepository userRepository;
+    private final ApplicationRepository applicationRepository;
+    private final EmailOtpRepository emailOtpRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final OtpService otpService;
     private final String adminSecretCode;
 
     public AuthService(UserRepository userRepository,
+                       ApplicationRepository applicationRepository,
+                       EmailOtpRepository emailOtpRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        OtpService otpService,
                        @Value("${app.admin-secret-code:NARSITECH2026}") String adminSecretCode) {
         this.userRepository = userRepository;
+        this.applicationRepository = applicationRepository;
+        this.emailOtpRepository = emailOtpRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.otpService = otpService;
@@ -72,5 +81,16 @@ public class AuthService {
         }
         String token = jwtService.generateToken(user.getEmail(), user.getRole().name(), user.getId(), user.getFullName());
         return new AuthDtos.AuthResponse(token, user.getRole().name(), user.getFullName(), user.getEmail());
+    }
+
+    /** Deletes the authenticated user's dependent rows (applications + resumes, OTPs) before the user. */
+    @Transactional
+    public void deleteAccount(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("User not found."));
+        // Applications own the uploaded resume bytes (BYTEA), so removing them removes stored resumes too.
+        applicationRepository.deleteAll(applicationRepository.findByUserId(user.getId()));
+        emailOtpRepository.deleteByEmail(user.getEmail());
+        userRepository.delete(user);
     }
 }

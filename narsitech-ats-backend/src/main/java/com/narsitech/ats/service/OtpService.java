@@ -28,6 +28,7 @@ public class OtpService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final int OTP_LENGTH = 6;
     private static final long OTP_EXPIRY_MINUTES = 10;
+    private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final Pattern DIGITS = Pattern.compile("\\d+");
     public static final String PURPOSE_LOGIN = "LOGIN";
     public static final String PURPOSE_REGISTER = "REGISTER";
@@ -84,10 +85,11 @@ public class OtpService {
     }
 
     /**
-     * Validates the 6-digit OTP (unused and unexpired) and marks it used/verified.
-     * Returns the verification token that must accompany the register/login call.
+     * Validates the email, 6-digit OTP, expiry and unused status; increments failed attempts on
+     * wrong codes and invalidates the OTP after 5 wrong tries. Marks it used/verified on match
+     * and returns a short-lived verification token for register/login.
      */
-    @Transactional
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
     public OtpVerification verifyOtp(String email, String otp, String purpose) {
         String normalizedEmail = normalizeEmail(email);
         String normalizedPurpose = normalizePurpose(purpose);
@@ -96,30 +98,38 @@ public class OtpService {
             throw new IllegalArgumentException("The OTP must be a 6-digit number.");
         }
 
-        String expectedHash = hashCode(trimmedOtp);
-        List<EmailOtp> candidates = emailOtpRepository.findByEmailAndPurpose(normalizedEmail, normalizedPurpose);
-        EmailOtp match = null;
-        for (EmailOtp candidate : candidates) {
-            if (Boolean.TRUE.equals(candidate.getUsed())) {
-                continue;
-            }
-            if (candidate.getExpiresAt() == null || candidate.getExpiresAt().isBefore(Instant.now())) {
-                continue;
-            }
-            if (!expectedHash.equals(candidate.getOtpHash())) {
-                continue;
-            }
-            match = candidate;
-            break;
+        Instant now = Instant.now();
+        List<EmailOtp> candidates = emailOtpRepository.findByEmailAndPurposeAndUsedFalse(normalizedEmail, normalizedPurpose);
+        EmailOtp active = candidates.stream()
+                .filter(candidate -> candidate.getExpiresAt() != null && candidate.getExpiresAt().isAfter(now))
+                .max((a, b) -> {
+                    Instant ca = a.getCreatedAt();
+                    Instant cb = b.getCreatedAt();
+                    if (ca == null && cb == null) return 0;
+                    if (ca == null) return -1;
+                    if (cb == null) return 1;
+                    return ca.compareTo(cb);
+                })
+                .orElse(null);
+
+        if (active == null) {
+            emailOtpRepository.deleteByEmailAndExpiresAtBefore(normalizedEmail, now);
+            throw new IllegalArgumentException("OTP is invalid or expired. Please request a new code.");
         }
 
-        if (match == null) {
-            throw new IllegalArgumentException("Invalid or expired OTP.");
+        if (!hashCode(trimmedOtp).equals(active.getOtpHash())) {
+            int attempts = (active.getFailedAttempts() == null ? 0 : active.getFailedAttempts()) + 1;
+            active.setFailedAttempts(attempts);
+            if (attempts >= MAX_FAILED_ATTEMPTS) {
+                active.setUsed(true);
+                throw new IllegalArgumentException("Too many incorrect OTP attempts. Please request a new code.");
+            }
+            throw new IllegalArgumentException("Invalid OTP. " + (MAX_FAILED_ATTEMPTS - attempts) + " attempt(s) remaining.");
         }
 
-        match.setUsed(true);
-        String verificationToken = jwtService.generateVerificationToken(normalizedEmail, normalizedPurpose, match.getId());
-        return new OtpVerification(match.getId(), normalizedEmail, normalizedPurpose, verificationToken);
+        active.setUsed(true);
+        String verificationToken = jwtService.generateVerificationToken(normalizedEmail, normalizedPurpose, active.getId());
+        return new OtpVerification(active.getId(), normalizedEmail, normalizedPurpose, verificationToken);
     }
 
     /**

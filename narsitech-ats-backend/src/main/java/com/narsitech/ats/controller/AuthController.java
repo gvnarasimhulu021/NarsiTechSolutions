@@ -5,6 +5,8 @@ import com.narsitech.ats.service.AuthService;
 import com.narsitech.ats.service.OtpService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -63,6 +65,22 @@ public class AuthController {
                     "message", "Email verified successfully.",
                     "verificationToken", verification.getVerificationToken()
             ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/me")
+    public ResponseEntity<?> deleteMe() {
+        // Always resolve the user from the JWT-authenticated SecurityContext.
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getPrincipal())) {
+            return ResponseEntity.status(401).body(Map.of("message", "Authentication required."));
+        }
+        try {
+            authService.deleteAccount(authentication.getName());
+            return ResponseEntity.ok(Map.of("message", "Account deleted successfully"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }

@@ -19,4 +19,7 @@ public interface EmailOtpRepository extends JpaRepository<EmailOtp, Long> {
 
     /** Remove expired OTP records for the given email. */
     void deleteByEmailAndExpiresAtBefore(String email, Instant cutoff);
+
+    /** Remove all OTP records for the given email (used when deleting an account). */
+    void deleteByEmail(String email);
 }

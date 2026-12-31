@@ -13,6 +13,7 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     boolean existsByUserAndJob(User user, Job job);
     boolean existsByJobId(Long jobId);
     List<Application> findByUserOrderByAppliedAtDesc(User user);
+    List<Application> findByUserId(Long userId);
     long countByStatus(ApplicationStatus status);
 
     @Query("SELECT a FROM Application a JOIN FETCH a.user JOIN FETCH a.job WHERE a.job.id = :jobId ORDER BY a.atsScore DESC NULLS LAST, a.appliedAt DESC")
