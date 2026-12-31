@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, storeAuth, getErrorMessage, getStoredUser } from '../api';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const successMessage = location.state?.successMessage;
   const [form, setForm] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
@@ -58,6 +60,9 @@ export default function LoginPage() {
 
         <div className="glass rounded-[20px] p-7 md:p-8">
           <form onSubmit={handleSubmit} className="space-y-5">
+            {successMessage && (
+              <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-sm px-4 py-3 rounded-xl">{successMessage}</div>
+            )}
             {error && (
               <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-4 py-3 rounded-xl">{error}</div>
             )}
@@ -72,6 +77,11 @@ export default function LoginPage() {
               <label className="label" htmlFor="password">Password</label>
               <input id="password" name="password" type="password" required value={form.password} onChange={handleChange} className="input-field" placeholder="Enter your password" />
               {errors.password && <p className="text-red-300 text-xs mt-1.5">{errors.password}</p>}
+              <div className="flex justify-end mt-2">
+                <Link to="/forgot-password" state={{ email: form.email }} className="text-sm text-[#22D3EE] hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
             </div>
 
             <button type="submit" disabled={loading} className="btn-primary w-full justify-center !py-3 mt-2">

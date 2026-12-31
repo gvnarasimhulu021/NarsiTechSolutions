@@ -21,6 +21,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -43,6 +44,7 @@ public class OtpService {
     private static final Pattern DIGITS = Pattern.compile("\\d+");
     public static final String PURPOSE_LOGIN = "LOGIN";
     public static final String PURPOSE_REGISTER = "REGISTER";
+    public static final String PURPOSE_RESET_PASSWORD = "RESET_PASSWORD";
 
     private final EmailOtpRepository emailOtpRepository;
     private final JwtService jwtService;
@@ -92,6 +94,42 @@ public class OtpService {
             log.error("Brevo API failed to send the OTP email to {}: {}", normalizedEmail, e.getMessage());
             // The transaction is rolled back, so no OTP record is persisted.
             throw new IllegalStateException("Failed to send the OTP email via Brevo API. "
+                    + (e.getMessage() == null ? "Please check BREVO_API_KEY and MAIL_FROM." : e.getMessage()));
+        }
+    }
+
+    /**
+     * Password-reset variant: generates a 6-digit code, overwrites any previous unused
+     * RESET_PASSWORD OTP for this email (10 minute expiry), and sends a clean HTML email
+     * through the exact same Brevo HTTPS API sender used by registration/login OTPs.
+     * Prior LOGIN/REGISTER OTPs are intentionally left untouched.
+     */
+    @Transactional
+    public void requestPasswordResetOtp(String email) {
+        String normalizedEmail = normalizeEmail(email);
+
+        for (EmailOtp pending : emailOtpRepository.findByEmailAndPurposeAndUsedFalse(
+                normalizedEmail, PURPOSE_RESET_PASSWORD)) {
+            pending.setUsed(true);
+        }
+        emailOtpRepository.deleteByEmailAndExpiresAtBefore(normalizedEmail, Instant.now());
+
+        String code = generateCode();
+        EmailOtp otp = EmailOtp.builder()
+                .email(normalizedEmail)
+                .purpose(PURPOSE_RESET_PASSWORD)
+                .otpHash(hashCode(code))
+                .used(false)
+                .expiresAt(Instant.now().plus(OTP_EXPIRY_MINUTES, ChronoUnit.MINUTES))
+                .build();
+        emailOtpRepository.save(otp);
+
+        try {
+            sendPasswordResetEmail(normalizedEmail, code);
+        } catch (Exception e) {
+            log.error("Brevo API failed to send the password reset email to {}: {}", normalizedEmail, e.getMessage());
+            // The transaction is rolled back, so no OTP record is persisted.
+            throw new IllegalStateException("Failed to send the password reset email via Brevo API. "
                     + (e.getMessage() == null ? "Please check BREVO_API_KEY and MAIL_FROM." : e.getMessage()));
         }
     }
@@ -196,13 +234,52 @@ public class OtpService {
             throw new IllegalArgumentException("Purpose is required (LOGIN or REGISTER).");
         }
         String normalized = purpose.trim().toUpperCase();
-        if (!PURPOSE_LOGIN.equals(normalized) && !PURPOSE_REGISTER.equals(normalized)) {
-            throw new IllegalArgumentException("Purpose must be LOGIN or REGISTER.");
+        if (!PURPOSE_LOGIN.equals(normalized) && !PURPOSE_REGISTER.equals(normalized)
+                && !PURPOSE_RESET_PASSWORD.equals(normalized)) {
+            throw new IllegalArgumentException("Purpose must be LOGIN, REGISTER or RESET_PASSWORD.");
         }
         return normalized;
     }
 
     private void sendOtpEmail(String to, String code) throws Exception {
+        sendBrevoEmail(
+                to,
+                "Your NarsiTech ATS Verification Code",
+                null,
+                "Your 6-digit verification code is: " + code + ". It expires in 10 minutes.",
+                "OTP email"
+        );
+    }
+
+    private void sendPasswordResetEmail(String to, String code) throws Exception {
+        String text = "Your NarsiTech ATS password reset code is: " + code
+                + ". It expires in 10 minutes. If you did not request a password reset, you can ignore this email.";
+        String html = ""
+                + "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"></head>"
+                + "<body style=\"margin:0;padding:24px;background-color:#060B18;font-family:Arial,Helvetica,sans-serif;color:#E6EDF7;\">"
+                + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:520px;margin:0 auto;background-color:#0B1226;border:1px solid rgba(255,255,255,0.12);border-radius:16px;\">"
+                + "<tr><td style=\"padding:32px 32px 16px;\">"
+                + "<p style=\"margin:0 0 8px;color:#22D3EE;font-size:15px;font-weight:700;letter-spacing:0.04em;\">NarsiTech ATS</p>"
+                + "<h1 style=\"margin:0 0 12px;font-size:24px;line-height:1.3;color:#E6EDF7;\">Reset your NarsiTech ATS password</h1>"
+                + "<p style=\"margin:0;color:#9FB3CE;font-size:14px;line-height:1.6;\">Enter the 6-digit code below on the password reset screen to choose a new password.</p>"
+                + "</td></tr>"
+                + "<tr><td style=\"padding:8px 32px 20px;\">"
+                + "<div style=\"display:inline-block;padding:14px 28px;background-color:rgba(34,211,238,0.10);border:1px solid rgba(34,211,238,0.35);border-radius:12px;font-size:32px;font-weight:700;letter-spacing:0.28em;color:#67E8F9;\">" + code + "</div>"
+                + "</td></tr>"
+                + "<tr><td style=\"padding:0 32px 28px;\">"
+                + "<p style=\"margin:0 0 8px;color:#E6EDF7;font-size:13px;line-height:1.6;\">This code expires in <strong>10 minutes</strong> and can only be used once.</p>"
+                + "<p style=\"margin:0;color:#9FB3CE;font-size:12px;line-height:1.6;\">If you didn&apos;t request a password reset, you can safely ignore this email.</p>"
+                + "</td></tr>"
+                + "</table></body></html>";
+        sendBrevoEmail(to, "Reset your NarsiTech ATS password", html, text, "password reset email");
+    }
+
+    /**
+     * Shared Brevo HTTPS REST API sender (POST https://api.brevo.com/v3/smtp/email).
+     * Mirrors EmailService; outbound SMTP / JavaMailSender is never used.
+     */
+    private void sendBrevoEmail(String to, String subject, String htmlContent, String textContent, String label)
+            throws Exception {
         if (brevoApiKey.isBlank()) {
             throw new IllegalStateException("BREVO_API_KEY is not configured.");
         }
@@ -210,12 +287,14 @@ public class OtpService {
             throw new IllegalStateException("MAIL_FROM is not configured.");
         }
 
-        Map<String, Object> payload = Map.of(
-                "sender", Map.of("name", "NarsiTech ATS", "email", fromAddress),
-                "to", List.of(Map.of("email", to)),
-                "subject", "Your NarsiTech ATS Verification Code",
-                "textContent", "Your 6-digit verification code is: " + code + ". It expires in 10 minutes."
-        );
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("sender", Map.of("name", "NarsiTech ATS", "email", fromAddress));
+        payload.put("to", List.of(Map.of("email", to)));
+        payload.put("subject", subject);
+        if (htmlContent != null && !htmlContent.isBlank()) {
+            payload.put("htmlContent", htmlContent);
+        }
+        payload.put("textContent", textContent);
         String json = OBJECT_MAPPER.writeValueAsString(payload);
 
         HttpRequest request = HttpRequest.newBuilder()
@@ -230,10 +309,10 @@ public class OtpService {
         int status = response.statusCode();
         String responseBody = response.body() == null ? "" : response.body().trim();
         if (status < 200 || status >= 300) {
-            log.error("Brevo API returned non-2xx for OTP email to {}: HTTP {} - {}", to, status, responseBody);
+            log.error("Brevo API returned non-2xx for {} to {}: HTTP {} - {}", label, to, status, responseBody);
             throw new IllegalStateException("Brevo API returned HTTP " + status + ": " + responseBody);
         }
-        log.info("OTP email sent via Brevo API to {} (HTTP {})", to, status);
+        log.info("{} sent via Brevo API to {} (HTTP {})", label, to, status);
     }
 
     /** Result of a successful OTP verification. */

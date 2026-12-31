@@ -20,7 +20,7 @@ public class EmailOtp {
     @Column(nullable = false)
     private String email;
 
-    // "LOGIN" or "REGISTER"
+    // "LOGIN", "REGISTER" or "RESET_PASSWORD"
     @Column(nullable = false)
     private String purpose;
 

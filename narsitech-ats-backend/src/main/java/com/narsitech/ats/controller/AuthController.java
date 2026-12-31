@@ -3,6 +3,7 @@ package com.narsitech.ats.controller;
 import com.narsitech.ats.dto.AuthDtos;
 import com.narsitech.ats.service.AuthService;
 import com.narsitech.ats.service.OtpService;
+import com.narsitech.ats.service.PasswordResetService;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,10 +23,13 @@ public class AuthController {
 
     private final AuthService authService;
     private final OtpService otpService;
+    private final PasswordResetService passwordResetService;
 
-    public AuthController(AuthService authService, OtpService otpService) {
+    public AuthController(AuthService authService, OtpService otpService,
+                          PasswordResetService passwordResetService) {
         this.authService = authService;
         this.otpService = otpService;
+        this.passwordResetService = passwordResetService;
     }
 
     @PostMapping("/register")
@@ -70,6 +74,34 @@ public class AuthController {
                     "message", "Email verified successfully.",
                     "verificationToken", verification.getVerificationToken()
             ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/forgot-password/request-otp")
+    public ResponseEntity<?> requestPasswordResetOtp(
+            @Valid @RequestBody AuthDtos.ForgotPasswordRequest request) {
+        try {
+            passwordResetService.requestResetOtp(request.getEmail());
+            return ResponseEntity.ok(Map.of("message", "A 6-digit password reset code has been sent to your email."));
+        } catch (PasswordResetService.AccountNotFoundException e) {
+            return ResponseEntity.status(404).body(Map.of("message", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (IllegalStateException e) {
+            log.error("Password reset OTP delivery failed for {}: {}", request.getEmail(), e.getMessage());
+            return ResponseEntity.status(500).body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/forgot-password/reset")
+    public ResponseEntity<?> resetPassword(@Valid @RequestBody AuthDtos.ResetPasswordRequest request) {
+        try {
+            passwordResetService.resetPassword(request.getEmail(), request.getOtp(), request.getNewPassword());
+            return ResponseEntity.ok(Map.of("message", "Password reset successfully. You can now log in."));
+        } catch (PasswordResetService.AccountNotFoundException e) {
+            return ResponseEntity.status(404).body(Map.of("message", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
