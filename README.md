@@ -99,12 +99,11 @@ Frontend runs at: `http://localhost:5173`
 | `DB_PASS` | `postgres` | DB password |
 | `JWT_SECRET` | (dev default) | JWT signing secret (set a long random value in prod) |
 | `JWT_EXPIRATION_MS` | `86400000` | Token expiry (ms) |
-| `MAIL_HOST` | `smtp.gmail.com` | SMTP host (local fallback) |
-| `MAIL_PORT` | `587` | SMTP port (local fallback) |
-| `MAIL_USERNAME` | `venkatanarasimhulu021@gmail.com` | SMTP username fallback |
-| `MAIL_PASSWORD` | (empty) | SMTP/app password (local fallback) |
+| `BREVO_SMTP_HOST` | `smtp-relay.brevo.com` | Brevo SMTP host |
+| `BREVO_SMTP_PORT` | `587` | Brevo SMTP port |
+| `BREVO_SMTP_USER` | (empty) | Brevo SMTP login/username |
+| `BREVO_SMTP_KEY` | (empty) | Brevo SMTP key/password |
 | `MAIL_FROM` | `venkatanarasimhulu021@gmail.com` | Sender/from email address |
-| `BREVO_API_KEY` | (empty) | Brevo HTTPS API key (recommended for Render production) |
 | `GEMINI_API_KEY` | (empty) | Gemini API key (optional; fallback scorer used if absent) |
 | `GEMINI_MODEL` | `gemini-1.5-flash` | Gemini model |
 | `ADMIN_SECRET_CODE` | `NARSITECH2026` | Company admin signup code |
@@ -136,8 +135,10 @@ On backend startup, if no admin exists, a default admin is created:
 - `GET /api/health` — public health check (`{"status":"UP","service":"NarsiTech ATS API"}`)
 
 ### Auth
-- `POST /api/auth/register` — register candidate/admin (admin requires company code)
-- `POST /api/auth/login` — login
+- `POST /api/auth/request-otp` — send 6-digit email OTP (`{email, purpose: "LOGIN"|"REGISTER"}`)
+- `POST /api/auth/verify-otp` — verify OTP and obtain short-lived `verificationToken` (`{email, otp, purpose}`)
+- `POST /api/auth/register` — register candidate/admin (admin requires company code, `verificationToken` required)
+- `POST /api/auth/login` — login (`verificationToken` required)
 
 ### Jobs / Candidate
 - `GET /api/jobs` — public open jobs
@@ -170,7 +171,7 @@ On backend startup, if no admin exists, a default admin is created:
 - Service type: **Web Service** (Docker)
 - Dockerfile: `narsitech-ats-backend/Dockerfile` (multi-stage Maven build + JRE runtime)
 - Render uses `PORT` automatically; container runs with `-Xmx380m -Xms256m` for the 512MB free tier
-- Set env vars (`DB_URL`, `DB_USER`, `DB_PASS`, `JWT_SECRET`, `BREVO_API_KEY`, `MAIL_FROM`, `GEMINI_API_KEY`, `FRONTEND_URL`, `ADMIN_SECRET_CODE`, etc.)
+- Set env vars (`DB_URL`, `DB_USER`, `DB_PASS`, `JWT_SECRET`, `BREVO_SMTP_HOST`, `BREVO_SMTP_PORT`, `BREVO_SMTP_USER`, `BREVO_SMTP_KEY`, `MAIL_FROM`, `GEMINI_API_KEY`, `FRONTEND_URL`, `ADMIN_SECRET_CODE`, etc.)
 - Use a Neon PostgreSQL JDBC connection string for `DB_URL` (e.g. `jdbc:postgresql://<host>/<db>?sslmode=require`)
 - Set `FRONTEND_URL` to your deployed Vercel URL (comma-separated if you want localhost + prod both allowed)
 - Health check path: `/api/health`
@@ -183,8 +184,8 @@ On backend startup, if no admin exists, a default admin is created:
 - SPA rewrites are configured in `narsitech-ats-frontend/vercel.json`
 
 ## Notes / Troubleshooting
-- For local SMTP fallback, use a **Gmail App Password** (not your normal password).
-- On Render free tier, outbound SMTP ports can be blocked. Set `BREVO_API_KEY` (and `MAIL_FROM`) so shortlist/invitation emails are sent via Brevo HTTPS API.
+- Configure Brevo SMTP with `BREVO_SMTP_USER` (your Brevo account email), `BREVO_SMTP_KEY` (SMTP key), and `MAIL_FROM` (sender address).
+- Outbound SMTP port 587 must be allowed by your hosting provider for OTP and shortlist emails.
 - If email sending fails, the shortlist/status update still succeeds and the API returns a clear message.
 - Resumes are stored in PostgreSQL (`BYTEA`) in the `applications` table.
 - CORS supports comma-separated `FRONTEND_URL` values (localhost + live Vercel) and allows `*.vercel.app`.

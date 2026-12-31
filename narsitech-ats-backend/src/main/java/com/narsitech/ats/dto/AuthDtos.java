@@ -2,10 +2,36 @@ package com.narsitech.ats.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 public class AuthDtos {
+
+    @Data
+    public static class OtpRequest {
+        @NotBlank
+        @Email
+        private String email;
+
+        @NotBlank
+        @Pattern(regexp = "LOGIN|REGISTER", message = "purpose must be LOGIN or REGISTER")
+        private String purpose;
+    }
+
+    @Data
+    public static class VerifyOtpRequest {
+        @NotBlank
+        @Email
+        private String email;
+
+        @NotBlank
+        private String otp;
+
+        @NotBlank
+        @Pattern(regexp = "LOGIN|REGISTER", message = "purpose must be LOGIN or REGISTER")
+        private String purpose;
+    }
 
     @Data
     public static class RegisterRequest {
@@ -21,6 +47,8 @@ public class AuthDtos {
         private String role;
         // Required only when role is ADMIN
         private String adminSecretCode;
+        // Short-lived token returned by POST /api/auth/verify-otp
+        private String verificationToken;
     }
 
     @Data
@@ -30,6 +58,8 @@ public class AuthDtos {
         private String email;
         @NotBlank
         private String password;
+        // Short-lived token returned by POST /api/auth/verify-otp
+        private String verificationToken;
     }
 
     @Data

@@ -15,20 +15,25 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final OtpService otpService;
     private final String adminSecretCode;
 
     public AuthService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
+                       OtpService otpService,
                        @Value("${app.admin-secret-code:NARSITECH2026}") String adminSecretCode) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.otpService = otpService;
         this.adminSecretCode = adminSecretCode;
     }
 
     public AuthDtos.AuthResponse register(AuthDtos.RegisterRequest req) {
         String email = req.getEmail().trim().toLowerCase();
+        // Email must be verified with the OTP flow before the account is created.
+        otpService.requireVerified(email, OtpService.PURPOSE_REGISTER, req.getVerificationToken());
         if (userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("An account with this email already exists.");
         }
@@ -47,7 +52,7 @@ public class AuthService {
                 .email(email)
                 .password(passwordEncoder.encode(req.getPassword()))
                 .role(role)
-                .verified(false)
+                .verified(true)
                 .profileCompletion(0)
                 .build();
         user = userRepository.save(user);
@@ -58,6 +63,8 @@ public class AuthService {
 
     public AuthDtos.AuthResponse login(AuthDtos.LoginRequest req) {
         String email = req.getEmail().trim().toLowerCase();
+        // Email must be verified with the OTP flow before the JWT session is issued.
+        otpService.requireVerified(email, OtpService.PURPOSE_LOGIN, req.getVerificationToken());
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("Invalid email or password."));
         if (!passwordEncoder.matches(req.getPassword(), user.getPassword())) {
