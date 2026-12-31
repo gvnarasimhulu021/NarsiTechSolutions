@@ -1,29 +1,40 @@
 package com.narsitech.ats.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.narsitech.ats.entity.EmailOtp;
 import com.narsitech.ats.repository.EmailOtpRepository;
 import com.narsitech.ats.security.JwtService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 @Service
 public class OtpService {
 
     private static final Logger log = LoggerFactory.getLogger(OtpService.class);
+
+    private static final String BREVO_EMAIL_API_URL = "https://api.brevo.com/v3/smtp/email";
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(15))
+            .build();
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final int OTP_LENGTH = 6;
@@ -34,23 +45,23 @@ public class OtpService {
     public static final String PURPOSE_REGISTER = "REGISTER";
 
     private final EmailOtpRepository emailOtpRepository;
-    private final JavaMailSender mailSender;
     private final JwtService jwtService;
     private final String fromAddress;
+    private final String brevoApiKey;
 
     public OtpService(EmailOtpRepository emailOtpRepository,
-                      JavaMailSender mailSender,
                       JwtService jwtService,
-                      @Value("${app.mail.from:}") String fromAddress) {
+                      @Value("${app.mail.from:}") String fromAddress,
+                      @Value("${app.brevo.api-key:}") String brevoApiKey) {
         this.emailOtpRepository = emailOtpRepository;
-        this.mailSender = mailSender;
         this.jwtService = jwtService;
         this.fromAddress = fromAddress == null ? "" : fromAddress.trim();
+        this.brevoApiKey = brevoApiKey == null ? "" : brevoApiKey.trim();
     }
 
     /**
      * Generates a 6-digit code, stores a hash of it in PostgreSQL (10 minute expiry),
-     * invalidates any prior unused OTP for the email, and sends the code via Brevo SMTP.
+     * invalidates any prior unused OTP for the email, and sends the code via Brevo's HTTPS API.
      */
     @Transactional
     public void requestOtp(String email, String purpose) {
@@ -78,9 +89,10 @@ public class OtpService {
         try {
             sendOtpEmail(normalizedEmail, code);
         } catch (Exception e) {
-            log.error("Brevo SMTP failed to send the OTP email to {} (SMTP failure)", normalizedEmail);
+            log.error("Brevo API failed to send the OTP email to {}: {}", normalizedEmail, e.getMessage());
             // The transaction is rolled back, so no OTP record is persisted.
-            throw new IllegalStateException("Failed to send the OTP email via Brevo SMTP. Please check the Brevo SMTP configuration.");
+            throw new IllegalStateException("Failed to send the OTP email via Brevo API. "
+                    + (e.getMessage() == null ? "Please check BREVO_API_KEY and MAIL_FROM." : e.getMessage()));
         }
     }
 
@@ -191,16 +203,37 @@ public class OtpService {
     }
 
     private void sendOtpEmail(String to, String code) throws Exception {
-        if (fromAddress == null || fromAddress.isBlank()) {
+        if (brevoApiKey.isBlank()) {
+            throw new IllegalStateException("BREVO_API_KEY is not configured.");
+        }
+        if (fromAddress.isBlank()) {
             throw new IllegalStateException("MAIL_FROM is not configured.");
         }
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(fromAddress);
-        message.setTo(to);
-        message.setSubject("NarsiTech Solutions - Email Verification Code");
-        message.setText("Your NarsiTech Solutions email verification code is " + code
-                + " (it expires in 10 minutes). If you did not request this code, you can safely ignore this email.");
-        mailSender.send(message);
+
+        Map<String, Object> payload = Map.of(
+                "sender", Map.of("name", "NarsiTech ATS", "email", fromAddress),
+                "to", List.of(Map.of("email", to)),
+                "subject", "Your NarsiTech ATS Verification Code",
+                "textContent", "Your 6-digit verification code is: " + code + ". It expires in 10 minutes."
+        );
+        String json = OBJECT_MAPPER.writeValueAsString(payload);
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(BREVO_EMAIL_API_URL))
+                .timeout(Duration.ofSeconds(30))
+                .header("api-key", brevoApiKey)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+                .build();
+
+        HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+        int status = response.statusCode();
+        String responseBody = response.body() == null ? "" : response.body().trim();
+        if (status < 200 || status >= 300) {
+            log.error("Brevo API returned non-2xx for OTP email to {}: HTTP {} - {}", to, status, responseBody);
+            throw new IllegalStateException("Brevo API returned HTTP " + status + ": " + responseBody);
+        }
+        log.info("OTP email sent via Brevo API to {} (HTTP {})", to, status);
     }
 
     /** Result of a successful OTP verification. */
