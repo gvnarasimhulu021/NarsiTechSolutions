@@ -1,0 +1,15 @@
+[{
+  "relation": "delegate_permission/common.handle_all_urls",
+  "target": {
+    "namespace": "android-app://app.vercel.narsi_tech_solutions.twa"
+  },
+  "authorization": {
+    "details": {
+      "relation": "delegate_permission/common.handle_all_urls",
+      "target": {
+        "namespace": "android-app://app.vercel.narsi_tech_solutions.twa/",
+        "signing_certificates": ["sha256:DC:EA:0C:2F:85:24:FB:67:04:63:F3:A8:57:C8:01:2C:6F:BD:59:D5:8D:E9:DD:D0:5F:79:1A:4B:53:DC:0F:6A"]
+      }
+    }
+  }
+}]
