@@ -79,8 +79,16 @@ export default function Navbar() {
   return (
     <>
       <header className="fixed top-0 left-0 right-0 z-50 bg-[#060B18]/80 backdrop-blur-md border-b border-white/5">
-        <nav className="max-w-[1280px] mx-auto px-6 py-4 flex items-center justify-between">
-          <Link to="/" className="text-xl font-bold text-[#22D3EE] tracking-tight">NarsiTech ATS</Link>
+        <nav className="max-w-[1280px] mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+            <Link to="/" className="text-base sm:text-xl font-bold text-[#22D3EE] tracking-tight whitespace-nowrap">NarsiTech ATS</Link>
+            {!user && (
+              <div className="flex md:hidden items-center gap-1.5 shrink-0">
+                <Link to="/login" className="btn-secondary !py-1.5 !px-2 text-[11px] sm:text-xs whitespace-nowrap">Login</Link>
+                <Link to="/register" className="btn-primary !py-1.5 !px-2 text-[11px] sm:text-xs whitespace-nowrap">Sign Up</Link>
+              </div>
+            )}
+          </div>
 
           <div className="hidden md:flex items-center gap-6">
             {!user && (
@@ -113,11 +121,7 @@ export default function Navbar() {
         {open && (
           <div className="md:hidden border-t border-white/10 bg-[#060B18]/95 px-6 py-4 flex flex-col gap-3">
             {!user && (
-              <>
-                <a href="/#jobs" onClick={() => setOpen(false)} className="text-sm font-medium text-[#9FB3CE]">Jobs</a>
-                <Link to="/login" onClick={() => setOpen(false)} className="btn-secondary !py-2 justify-center">Login</Link>
-                <Link to="/register" onClick={() => setOpen(false)} className="btn-primary !py-2 justify-center">Get Started</Link>
-              </>
+              <a href="/#jobs" onClick={() => setOpen(false)} className="text-sm font-medium text-[#9FB3CE]">Jobs</a>
             )}
             {user && !isAdmin && candidateLinks}
             {user && isAdmin && <div className="flex flex-col gap-3">{adminLinks}</div>}

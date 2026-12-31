@@ -13,7 +13,8 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
   const [formError, setFormError] = useState('');
   const [sendingOtp, setSendingOtp] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const [otp, setOtp] = useState('');
+  const [otpDigits, setOtpDigits] = useState(Array(OTP_LENGTH).fill(''));
+  const otp = otpDigits.join('');
   const [otpError, setOtpError] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
@@ -67,7 +68,7 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
     setSendingOtp(true);
     try {
       await api.post('/api/auth/request-otp', { email: values.email.trim(), purpose });
-      setOtp('');
+      setOtpDigits(Array(OTP_LENGTH).fill(''));
       setOtpError('');
       setStep('otp');
       setCooldown(COOLDOWN_SECONDS);
@@ -86,7 +87,7 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
     setResending(true);
     try {
       await api.post('/api/auth/request-otp', { email: values.email.trim(), purpose });
-      setOtp('');
+      setOtpDigits(Array(OTP_LENGTH).fill(''));
       setOtpError('');
       setCooldown(COOLDOWN_SECONDS);
       showToast('success', 'A new verification code has been sent.');
@@ -101,7 +102,7 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
 
   const handleChangeEmail = () => {
     setStep('details');
-    setOtp('');
+    setOtpDigits(Array(OTP_LENGTH).fill(''));
     setOtpError('');
     setFormError('');
     setCooldown(0);
@@ -109,19 +110,44 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
 
   const handleOtpChange = (index, raw) => {
     const digits = raw.replace(/\D/g, '');
-    if (!digits) return;
-    const next = otp.split('');
-    next[index] = digits.slice(-1);
-    setOtp(next.join(''));
-    const el = otpInputsRef.current[index + 1];
-    if (el && typeof el.focus === 'function') el.focus();
+    const next = [...otpDigits];
+    if (digits.length <= 1) {
+      // Single digit replaces the current box; empty string clears it.
+      next[index] = digits;
+      setOtpDigits(next);
+      if (digits) {
+        otpInputsRef.current[Math.min(index + 1, OTP_LENGTH - 1)]?.focus();
+      }
+      return;
+    }
+    // Multiple digits (paste / autofill) fill consecutive boxes from this index.
+    for (let i = 0; i < digits.length && index + i < OTP_LENGTH; i++) {
+      next[index + i] = digits[i];
+    }
+    setOtpDigits(next);
+    otpInputsRef.current[Math.min(index + digits.length, OTP_LENGTH - 1)]?.focus();
   };
 
   const handleOtpKeyDown = (index, e) => {
-    if (e.key === 'Backspace' && !otp[index] && index > 0) {
+    if (e.key === 'Backspace') {
       e.preventDefault();
-      const el = otpInputsRef.current[index - 1];
-      if (el && typeof el.focus === 'function') el.focus();
+      const next = [...otpDigits];
+      if (next[index]) {
+        // Current box has a digit: clear it and stay focused here.
+        next[index] = '';
+        setOtpDigits(next);
+      } else if (index > 0) {
+        // Current box is empty: move to the previous box and clear it.
+        next[index - 1] = '';
+        setOtpDigits(next);
+        otpInputsRef.current[index - 1]?.focus();
+      }
+    } else if (e.key === 'ArrowLeft' && index > 0) {
+      e.preventDefault();
+      otpInputsRef.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && index < OTP_LENGTH - 1) {
+      e.preventDefault();
+      otpInputsRef.current[index + 1]?.focus();
     }
   };
 
@@ -130,9 +156,8 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
     const text = e.clipboardData ? e.clipboardData.getData('text') : '';
     const digits = text.replace(/\D/g, '').slice(0, OTP_LENGTH).split('');
     if (digits.length === 0) return;
-    setOtp(digits.join(''));
-    const el = otpInputsRef.current[Math.min(digits.length, OTP_LENGTH - 1)];
-    if (el && typeof el.focus === 'function') el.focus();
+    setOtpDigits(Array.from({ length: OTP_LENGTH }, (_, i) => digits[i] || ''));
+    otpInputsRef.current[Math.min(digits.length, OTP_LENGTH - 1)]?.focus();
   };
 
   const handleVerify = async () => {
@@ -265,10 +290,10 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
             key={i}
             ref={(el) => { otpInputsRef.current[i] = el; }}
             className="input-field text-center text-xl font-bold w-12 h-12 md:w-14 md:h-14"
-            value={otp[i] || ''}
+            value={otpDigits[i]}
             inputMode="numeric"
-            maxLength={1}
             disabled={verifying}
+            onFocus={(e) => e.target.select()}
             onChange={(e) => handleOtpChange(i, e.target.value)}
             onKeyDown={(e) => handleOtpKeyDown(i, e)}
             onPaste={handleOtpPaste}
@@ -294,7 +319,7 @@ export default function AuthOtpFlow({ purpose, initialValues, validate, onAuthen
       <button
         type="button"
         onClick={handleVerify}
-        disabled={verifying || otp.length < OTP_LENGTH}
+        disabled={verifying || !/^\d{6}$/.test(otp)}
         className="btn-primary w-full justify-center !py-3"
       >
         {verifying ? 'Verifying...' : 'Verify & Continue'}

@@ -245,14 +245,11 @@ export default function AdminDashboard({ view = 'dashboard' }) {
         )}
 
         {view === 'jobs' && <section className="glass rounded-[20px] overflow-hidden mb-8">
-          <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-semibold text-[#E6EDF7]">Job advertisements</h2>
-              <p className="text-xs text-[#9FB3CE] mt-1">Manage openings and review applicants.</p>
-            </div>
-            <button onClick={openCreateForm} className="btn-primary !py-2 !px-4 text-sm"><Plus size={15} /> New Job</button>
+          <div className="px-5 py-4 border-b border-white/10">
+            <h2 className="text-lg font-semibold text-[#E6EDF7]">Job advertisements</h2>
+            <p className="text-xs text-[#9FB3CE] mt-1">Manage openings and review applicants.</p>
           </div>
-          <div className="overflow-x-auto">
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm min-w-[860px]">
               <thead>
                 <tr className="text-left text-[#9FB3CE] border-b border-white/10">
@@ -292,6 +289,31 @@ export default function AdminDashboard({ view = 'dashboard' }) {
               </tbody>
             </table>
           </div>
+          <div className="md:hidden divide-y divide-white/5">
+            {loadingJobs ? (
+              <p className="px-4 py-8 text-center text-sm text-[#9FB3CE]">Loading jobs...</p>
+            ) : jobs.length === 0 ? (
+              <p className="px-4 py-8 text-center text-sm text-[#9FB3CE]">No jobs posted yet.</p>
+            ) : jobs.map((job) => (
+              <div key={job.id} className="p-4 space-y-3">
+                <div className="min-w-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-semibold text-[#E6EDF7] text-[15px] leading-snug break-words">{job.title}</h3>
+                    <span className={`badge shrink-0 ${job.active ? 'badge-green' : 'badge-slate'}`}>{job.active ? 'ACTIVE' : 'CLOSED'}</span>
+                  </div>
+                  <p className="text-xs text-[#9FB3CE] mt-1 break-words">
+                    {[job.location || 'Location not specified', job.experienceLevel].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={() => navigate(`/admin/applicants?jobId=${job.id}`)} className="btn-secondary !py-1.5 !px-3 text-xs">View Applicants</button>
+                  <button onClick={() => editJob(job)} className="btn-secondary !py-1.5 !px-3 text-xs inline-flex items-center gap-1"><Pencil size={13} /> Edit</button>
+                  <button onClick={() => toggleJob(job.id)} className="btn-secondary !py-1.5 !px-3 text-xs">{job.active ? 'Close' : 'Reopen'}</button>
+                  <button onClick={() => deleteJob(job)} className="btn-secondary !py-1.5 !px-3 text-xs text-rose-300 inline-flex items-center gap-1"><Trash2 size={13} /> Delete</button>
+                </div>
+              </div>
+            ))}
+          </div>
         </section>}
 
         {view === 'applicants' && <section className="glass rounded-[20px] overflow-hidden">
@@ -304,7 +326,7 @@ export default function AdminDashboard({ view = 'dashboard' }) {
                   {selectedJob ? `${selectedApplicants.length} applicants ranked by ATS score, highest first` : 'Choose a job to view ranked applicants.'}
                 </p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="w-full md:w-auto">
                 <select
                   aria-label="Select job for applicants"
                   value={selectedJobId || ''}
@@ -313,12 +335,11 @@ export default function AdminDashboard({ view = 'dashboard' }) {
                     setSelectedJobId(jobId);
                     setSearchParams(jobId ? { jobId: String(jobId) } : {}, { replace: true });
                   }}
-                  className="input-field !py-2.5 text-sm min-w-[220px]"
+                  className="input-field !py-2.5 text-sm w-full md:w-auto md:min-w-[220px]"
                 >
                   <option value="">Select a job</option>
                   {jobs.map(job => <option key={job.id} value={job.id}>{job.title}</option>)}
                 </select>
-                {selectedJob && <button onClick={() => loadApplicants(selectedJob.id)} className="text-sm text-[#22D3EE] hover:underline self-start">Refresh</button>}
               </div>
             </div>
           </div>
@@ -332,7 +353,8 @@ export default function AdminDashboard({ view = 'dashboard' }) {
           ) : selectedApplicants.length === 0 ? (
             <div className="px-5 py-12 text-center text-[#9FB3CE]">No applications yet for this role.</div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm min-w-[1080px]">
                 <thead>
                   <tr className="text-left text-[#9FB3CE] border-b border-white/10">
@@ -404,6 +426,45 @@ export default function AdminDashboard({ view = 'dashboard' }) {
                 </tbody>
               </table>
             </div>
+            <div className="md:hidden divide-y divide-white/5">
+              {selectedApplicants.map((a, idx) => {
+                const scoreCls = a.atsScore === null || a.atsScore === undefined
+                  ? 'badge-slate'
+                  : a.atsScore >= 75 ? 'badge-green' : a.atsScore >= 50 ? 'badge-amber' : 'badge-red';
+                return (
+                  <div key={a.id} className="p-4">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className="text-sm font-semibold text-[#22D3EE] shrink-0 pt-0.5">#{idx + 1}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-semibold text-[#E6EDF7] text-[15px] truncate">{a.candidateName}</p>
+                          <span className={`badge shrink-0 ${scoreCls}`}>{a.atsScore ?? 'N/A'}% ATS</span>
+                        </div>
+                        <p className="text-xs text-[#9FB3CE] truncate mt-0.5">{a.email}</p>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <StatusBadge status={a.status} />
+                      <button onClick={() => openResume(a.id)} className="btn-secondary !py-1.5 !px-3 text-xs inline-flex items-center gap-1"><Eye size={13} /> Resume</button>
+                      <button onClick={() => openShortlist(a, selectedJob)} className="btn-primary !py-1.5 !px-3 text-xs inline-flex items-center gap-1">
+                        <Mail size={13} /> {a.status === 'SHORTLISTED' ? 'Resend Mail' : 'Shortlist'}
+                      </button>
+                      <select
+                        value={a.status}
+                        onChange={(e) => updateApplicantStatus(a, selectedJob, e.target.value)}
+                        aria-label={`Status for ${a.candidateName}`}
+                        className="bg-white/5 border border-white/15 text-[#E6EDF7] text-xs rounded-lg px-2 py-1.5 outline-none focus:border-[#22D3EE] flex-1 min-w-[110px] max-w-[150px]"
+                      >
+                        <option value="APPLIED">Applied</option>
+                        <option value="SHORTLISTED">Shortlisted</option>
+                        <option value="REJECTED">Rejected</option>
+                      </select>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            </>
           )}
         </section>}
       </div>
@@ -442,30 +503,34 @@ export default function AdminDashboard({ view = 'dashboard' }) {
       )}
 
       {shortlistTarget && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="glass-strong rounded-[20px] w-full max-w-2xl p-6 md:p-7 relative shadow-2xl max-h-[90vh] overflow-y-auto">
-            <button onClick={() => setShortlistTarget(null)} className="absolute top-4 right-4 p-2 text-[#9FB3CE] hover:text-white hover:bg-white/5 rounded-lg"><X size={18} /></button>
-            <p className="text-[#22D3EE] text-xs font-semibold uppercase tracking-wider mb-1">{shortlistTarget.job.title}</p>
-            <h2 className="text-2xl font-bold text-[#E6EDF7] mb-2 pr-8">Shortlist &amp; Send Invitation</h2>
-            <p className="text-[#9FB3CE] text-sm mb-6">From: venkatanarasimhulu021@gmail.com - To: {shortlistTarget.applicant.email}</p>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm">
+          <div className="glass-strong rounded-[20px] w-full max-w-2xl relative shadow-2xl flex flex-col max-h-[85vh]">
+            <div className="px-6 pt-6 md:px-7 md:pt-7 pb-3 shrink-0">
+              <button onClick={() => setShortlistTarget(null)} className="absolute top-4 right-4 p-2 text-[#9FB3CE] hover:text-white hover:bg-white/5 rounded-lg"><X size={18} /></button>
+              <p className="text-[#22D3EE] text-xs font-semibold uppercase tracking-wider mb-1 pr-10 break-words">{shortlistTarget.job.title}</p>
+              <h2 className="text-xl md:text-2xl font-bold text-[#E6EDF7] mb-2 pr-10">Shortlist &amp; Send Invitation</h2>
+              <p className="text-[#9FB3CE] text-sm break-words">From: venkatanarasimhulu021@gmail.com - To: {shortlistTarget.applicant.email}</p>
+            </div>
 
-            <form onSubmit={submitShortlist} className="space-y-4">
-              {shortlistMsg.text && <div className={`text-sm px-4 py-3 rounded-xl border ${shortlistMsg.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/30 text-red-300'}`}>{shortlistMsg.text}</div>}
-              <div>
-                <label className="label">Recipient</label>
-                <div className="input-field !py-2.5 bg-white/[0.03] text-[#E6EDF7]">{shortlistTarget.applicant.candidateName} ({shortlistTarget.applicant.email})</div>
+            <form onSubmit={submitShortlist} className="flex flex-col min-h-0 flex-1">
+              <div className="px-6 md:px-7 pb-4 space-y-4 overflow-y-auto max-h-[85vh] flex-1 min-h-0">
+                {shortlistMsg.text && <div className={`text-sm px-4 py-3 rounded-xl border ${shortlistMsg.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/30 text-red-300'}`}>{shortlistMsg.text}</div>}
+                <div>
+                  <label className="label">Recipient</label>
+                  <div className="input-field !py-2.5 bg-white/[0.03] text-[#E6EDF7] break-words">{shortlistTarget.applicant.candidateName} ({shortlistTarget.applicant.email})</div>
+                </div>
+                <div>
+                  <label className="label">Subject</label>
+                  <input value={shortlistForm.subject} onChange={(e) => setShortlistForm({ ...shortlistForm, subject: e.target.value })} className="input-field" />
+                </div>
+                <div>
+                  <label className="label">Message</label>
+                  <textarea value={shortlistForm.message} onChange={(e) => setShortlistForm({ ...shortlistForm, message: e.target.value })} rows={10} className="input-field resize-y font-[inherit]" />
+                </div>
               </div>
-              <div>
-                <label className="label">Subject</label>
-                <input value={shortlistForm.subject} onChange={(e) => setShortlistForm({ ...shortlistForm, subject: e.target.value })} className="input-field" />
-              </div>
-              <div>
-                <label className="label">Message</label>
-                <textarea value={shortlistForm.message} onChange={(e) => setShortlistForm({ ...shortlistForm, message: e.target.value })} rows={10} className="input-field resize-y font-[inherit]" />
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setShortlistTarget(null)} className="btn-secondary flex-1 justify-center" disabled={shortlistLoading}>Cancel</button>
-                <button type="submit" className="btn-primary flex-1 justify-center" disabled={shortlistLoading}>{shortlistLoading ? 'Sending...' : 'Send & Shortlist'}</button>
+              <div className="px-6 md:px-7 py-4 border-t border-white/10 flex items-center gap-3 shrink-0">
+                <button type="button" onClick={() => setShortlistTarget(null)} className="btn-secondary flex-1 justify-center !py-2.5 text-sm whitespace-nowrap" disabled={shortlistLoading}>Cancel</button>
+                <button type="submit" className="btn-primary flex-1 justify-center !py-2.5 text-sm whitespace-nowrap" disabled={shortlistLoading}>{shortlistLoading ? 'Sending...' : 'Send & Shortlist'}</button>
               </div>
             </form>
           </div>

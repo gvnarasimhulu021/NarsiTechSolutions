@@ -151,12 +151,9 @@ public class ApplicationService {
 
         String body = (req.getMessage() == null || req.getMessage().isBlank()) ? defaultBody : req.getMessage().trim();
 
-        boolean emailSent = emailService.sendShortlistEmail(app.getUser().getEmail(), subject, body);
-        if (emailSent) {
-            return new ApplicationDtos.MessageResponse("Candidate shortlisted and email sent to " + app.getUser().getEmail() + ".");
-        }
-        // Status is already updated; report email issue clearly without failing the request.
-        return new ApplicationDtos.MessageResponse("Candidate shortlisted, but invitation email could not be sent. Please check mail/Brevo configuration.");
+        // Propagates Brevo API errors so the endpoint returns an HTTP error instead of false success.
+        emailService.sendShortlistEmail(app.getUser().getEmail(), subject, body);
+        return new ApplicationDtos.MessageResponse("Candidate shortlisted and email sent to " + app.getUser().getEmail() + ".");
     }
 
     @Transactional

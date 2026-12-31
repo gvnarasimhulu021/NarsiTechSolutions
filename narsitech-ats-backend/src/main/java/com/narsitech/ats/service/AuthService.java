@@ -69,8 +69,7 @@ public class AuthService {
 
     public AuthDtos.AuthResponse login(AuthDtos.LoginRequest req) {
         String email = req.getEmail().trim().toLowerCase();
-        // Email must be verified with the OTP flow before the JWT session is issued.
-        otpService.requireVerified(email, OtpService.PURPOSE_LOGIN, req.getVerificationToken());
+        // Login uses email + password directly; email OTP is only required for registration.
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("Invalid email or password."));
         if (!passwordEncoder.matches(req.getPassword(), user.getPassword())) {

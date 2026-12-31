@@ -85,6 +85,8 @@ public class ApplicationController {
             return ResponseEntity.ok(applicationService.shortlist(appId, req));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(502).body(Map.of("message", e.getMessage()));
         }
     }
 
