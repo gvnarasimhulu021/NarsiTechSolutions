@@ -1,4 +1,4 @@
-﻿// Lightweight network-only service worker for NarsiTechSolutions PWA.
+// Lightweight network-only service worker for NarsiTechSolutions PWA.
 // No caching: API calls, auth, and OTP flows always go to the network.
 self.addEventListener('install', () => {
   self.skipWaiting();
