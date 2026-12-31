@@ -195,12 +195,6 @@ export default function AdminDashboard({ view = 'dashboard' }) {
 
   return (
     <main className="pt-24 pb-16 px-6 min-h-screen">
-      {toast && (
-        <div className={`fixed top-20 right-6 z-[80] px-4 py-3 rounded-xl border shadow-xl text-sm max-w-sm ${toast.type === 'success' ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-200' : 'bg-red-500/15 border-red-500/30 text-red-200'}`}>
-          {toast.text}
-        </div>
-      )}
-
       <div className="max-w-[1280px] mx-auto">
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8">
           <div>
@@ -215,7 +209,13 @@ export default function AdminDashboard({ view = 'dashboard' }) {
           </div>
         </div>
 
-        {loadError && <div className="mb-6 bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-4 py-3 rounded-xl">{loadError}</div>}
+        {toast && (
+          <div className={`mb-4 md:mb-0 md:fixed md:top-20 md:right-6 z-[80] w-full md:max-w-sm px-4 py-3 rounded-xl border shadow-xl text-sm break-words ${toast.type === 'success' ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-200' : 'bg-red-500/15 border-red-500/30 text-red-200'}`}>
+            {toast.text}
+          </div>
+        )}
+
+        {loadError && <div className="mb-6 bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-4 py-3 rounded-xl break-words">{loadError}</div>}
 
         {view === 'dashboard' && <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           {[
